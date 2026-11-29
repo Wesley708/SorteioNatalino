@@ -66,7 +66,7 @@ function buildAuroraCurtainGeometry(spec: CurtainSpec): THREE.BufferGeometry {
       const localHeight = height + Math.sin(u * Math.PI) * archBoost;
 
       // Inward graceful curvature toward zenith
-      const tilt = v * v * 2.1;
+      const tilt = v * v * 1.2;
       const px = p.x + nx * tilt;
       const py = yStart + v * localHeight;
       const pz = p.z + nz * tilt;
@@ -218,15 +218,15 @@ const AURORA_VERT = /* glsl */ `
     vec3 pos = position;
 
     float t = uTime * uSpeed + uPhase;
-    // Graceful organic sway in 3D polar wind
-    float sway = smoothstep(0.0, 0.28, uv.y) * sin(uv.x * 3.14159265);
-    float waveA = sin(uv.x * 10.0 - t * 0.95) * 1.65;
-    float waveB = cos(uv.x * 21.0 + t * 0.72) * 0.78;
-    float waveC = sin(uv.x * 35.0 - t * 1.25 + uv.y * 2.0) * 0.35;
+    // Graceful organic sway in 3D polar wind (slender undulation in deep horizon)
+    float sway = smoothstep(0.0, 0.24, uv.y) * sin(uv.x * 3.14159265);
+    float waveA = sin(uv.x * 12.0 - t * 0.95) * 1.6;
+    float waveB = cos(uv.x * 24.0 + t * 0.72) * 0.8;
+    float waveC = sin(uv.x * 40.0 - t * 1.25 + uv.y * 2.0) * 0.35;
 
     pos.z += (waveA + waveB) * sway;
-    pos.x += (waveB - waveC) * 0.75 * sway;
-    pos.y += sin(uv.x * 8.5 + t * 0.55) * 0.55 * uv.y;
+    pos.x += (waveB - waveC) * 0.60 * sway;
+    pos.y += sin(uv.x * 9.0 + t * 0.55) * 0.55 * uv.y;
 
     vec4 worldPos = modelMatrix * vec4(pos, 1.0);
     vWorldPos = worldPos.xyz;
@@ -282,28 +282,29 @@ const AURORA_FRAG = /* glsl */ `
     float t = uTime * uSpeed + uPhase;
 
     // 1. ABSOLUTE ZERO-EDGE ENVELOPE (Guarantees ZERO border lines or polygon seams)
-    // Both value and first derivative are strictly 0.0 at u=0, u=1, v=0, v=1!
-    float fadeU = smoothstep(0.0, 0.18, u) * smoothstep(1.0, 0.82, u);
-    float fadeV = smoothstep(0.0, 0.25, v) * smoothstep(1.0, 0.60, v);
+    // Strictly vanishes smoothly before reaching the mesh edges
+    float fadeU = smoothstep(0.0, 0.16, u) * smoothstep(1.0, 0.84, u);
+    float fadeV = smoothstep(0.0, 0.18, v) * smoothstep(1.0, 0.72, v);
     float edgeEnvelope = fadeU * fadeV;
     if (edgeEnvelope < 0.001) discard;
 
     // 2. Vertical fluting rays (geomagnetic electron cascading)
-    vec2 rayCoordA = vec2(u * uRayScale - t * 0.22, v * 0.55);
-    vec2 rayCoordB = vec2(u * (uRayScale * 2.2) + t * 0.35, v * 1.35);
+    vec2 rayCoordA = vec2(u * uRayScale - t * 0.22, v * 0.85);
+    vec2 rayCoordB = vec2(u * (uRayScale * 2.2) + t * 0.35, v * 1.8);
     float raysA = fbmRays(rayCoordA);
     float raysB = noise2D(rayCoordB);
     float rayPillars = sin(u * (uRayScale * 1.6) - t * 0.75 + raysA * 2.4) * 0.5 + 0.5;
-    float fluting = pow(mix(raysA, raysB, 0.35) * 0.65 + rayPillars * 0.35, 1.22);
+    float fluting = pow(mix(raysA, raysB, 0.35) * 0.65 + rayPillars * 0.35, 1.35);
 
-    // 3. Volumetric vertical luminance profile:
-    // Base emerges softly from behind distant mountains (v: 0.15..0.45)
-    // Crown dissolves gently into the starry sky (v: 0.50..0.95)
-    float coreGlow = smoothstep(0.06, 0.34, v) * (1.0 - smoothstep(0.45, 0.96, v));
-    float crownWisps = pow(1.0 - v, 1.35) * 0.52;
-    float baseLuminance = (coreGlow * 1.3 + crownWisps * 0.6) * (0.38 + fluting * 0.88);
+    // 3. Ultra-slender ribbon luminance profile:
+    // Concentrates light into a narrow, elegant, silky filament band
+    // The core is slender (centered at v=0.34 with tight Gaussian falloff)
+    float ribbonCore = exp(-pow((v - 0.34) * 4.6, 2.0));
+    // Fine wispy striations extending slightly upward
+    float wisps = smoothstep(0.30, 0.60, v) * exp(-(v - 0.34) * 3.6) * fluting * 0.85;
+    float baseLuminance = (ribbonCore * 1.35 + wisps) * (0.42 + fluting * 0.82);
 
-    float alpha = clamp(baseLuminance * edgeEnvelope * uIntensity, 0.0, 0.86);
+    float alpha = clamp(baseLuminance * edgeEnvelope * uIntensity, 0.0, 0.84);
     if (alpha < 0.003) discard;
 
     // 4. Authentic polar spectral colors:
@@ -317,13 +318,13 @@ const AURORA_FRAG = /* glsl */ `
     vec3 colMagenta = vec3(0.96, 0.16, 0.68);
 
     vec3 baseColor = mix(colEmerald, colTeal, sin(u * 5.8 + uPaletteShift) * 0.5 + 0.5);
-    vec3 midColor  = mix(baseColor, colViolet, smoothstep(0.24, 0.74, v));
+    vec3 midColor  = mix(baseColor, colViolet, smoothstep(0.26, 0.70, v));
 
-    float magentaMask = smoothstep(0.50, 0.95, v) * (0.6 + 0.4 * sin(u * 12.0 + t * 0.5));
-    vec3 auroraCol = mix(midColor, colMagenta, clamp(magentaMask * 0.62, 0.0, 0.68));
+    float magentaMask = smoothstep(0.46, 0.90, v) * (0.6 + 0.4 * sin(u * 12.0 + t * 0.5));
+    vec3 auroraCol = mix(midColor, colMagenta, clamp(magentaMask * 0.58, 0.0, 0.65));
 
     // Zero-edge color clamping: color also smoothly tapers to 0 at the boundary
-    auroraCol *= smoothstep(0.0, 0.05, edgeEnvelope);
+    auroraCol *= smoothstep(0.0, 0.04, edgeEnvelope);
 
     gl_FragColor = vec4(auroraCol, alpha);
     #include <tonemapping_fragment>
@@ -564,72 +565,51 @@ export function createAuroraSky(skyColorHex = 0x06151c): AuroraSkyRig {
   // ==================== 3. MAJESTIC 3-TIER VOLUMETRIC AURORA BOREALIS ====================
   // Seamlessly rising from behind the distant pine forest and arching gracefully across the north
   const curtainSpecs: CurtainSpec[] = [
-    // 1. Hero Low-to-Mid S-Curve Curtain (Emerald & Aqua Ribbon rising from behind horizon pines)
+    // 1. Hero Low-to-Mid S-Curve Curtain (Slender Emerald & Aqua Ribbon behind all horizon pines)
     {
       controlPoints: [
-        [-45, -14],
-        [-30, -28],
-        [-12, -22],
-        [0, -34],
-        [14, -25],
-        [30, -32],
-        [45, -16],
+        [-56.5, -30.0],
+        [-42.8, -47.6],
+        [-22.9, -59.7],
+        [0.0, -64.5],
+        [22.9, -59.7],
+        [42.8, -47.6],
+        [56.5, -30.0],
       ],
-      baseY: 2.8,
-      baseWaveAmp: 1.2,
-      height: 18.5,
+      baseY: 6.2,
+      baseWaveAmp: 1.5,
+      height: 16.5,
       archBoost: 3.8,
       speed: 0.36,
       phase: 0.4,
-      intensity: 0.42,
-      rayScale: 28.0,
+      intensity: 0.48,
+      rayScale: 52.0,
       paletteShift: 0.0,
-      segsU: 110,
+      segsU: 120,
       segsV: 24,
     },
-    // 2. High-Altitude Boreal Curtain (Violet & Ruby Crown towering into the celestial dome)
+    // 2. High-Altitude Boreal Curtain (Slender Violet & Ruby Ribbon in deep sky)
     {
       controlPoints: [
-        [-50, -22],
-        [-34, -38],
-        [-16, -34],
-        [2, -45],
-        [20, -36],
-        [36, -40],
-        [50, -24],
+        [-58.9, -34.0],
+        [-43.7, -52.1],
+        [-23.3, -63.9],
+        [0.0, -68.5],
+        [23.3, -63.9],
+        [43.7, -52.1],
+        [58.9, -34.0],
       ],
-      baseY: 5.2,
+      baseY: 17.5,
       baseWaveAmp: 1.4,
-      height: 22.0,
-      archBoost: 4.5,
+      height: 13.5,
+      archBoost: 3.2,
       speed: 0.28,
       phase: 2.3,
-      intensity: 0.32,
-      rayScale: 22.0,
+      intensity: 0.40,
+      rayScale: 46.0,
       paletteShift: 2.1,
-      segsU: 96,
+      segsU: 110,
       segsV: 20,
-    },
-    // 3. Ethereal Overhead Zenith Swirl (Translucent Cyan & Violet Streamer)
-    {
-      controlPoints: [
-        [-38, -6],
-        [-18, -16],
-        [2, -22],
-        [22, -15],
-        [38, -2],
-      ],
-      baseY: 11.5,
-      baseWaveAmp: 1.0,
-      height: 15.0,
-      archBoost: 2.8,
-      speed: 0.42,
-      phase: 4.1,
-      intensity: 0.22,
-      rayScale: 18.0,
-      paletteShift: 4.2,
-      segsU: 80,
-      segsV: 18,
     },
   ];
 
@@ -652,6 +632,7 @@ export function createAuroraSky(skyColorHex = 0x06151c): AuroraSkyRig {
       fragmentShader: AURORA_FRAG,
       transparent: true,
       depthWrite: false,
+      depthTest: true,
       side: THREE.DoubleSide,
       blending: THREE.AdditiveBlending,
       fog: false,
@@ -667,8 +648,8 @@ export function createAuroraSky(skyColorHex = 0x06151c): AuroraSkyRig {
   });
 
   // Ethereal dynamic northern ambient bounce light casting subtle teal-emerald starlight on the snow
-  const auroraGlowLight = new THREE.DirectionalLight(0x1fe8aa, 0.24);
-  auroraGlowLight.position.set(0, 20, -32);
+  const auroraGlowLight = new THREE.DirectionalLight(0x1fe8aa, 0.16);
+  auroraGlowLight.position.set(0, 32, -58);
   group.add(auroraGlowLight);
 
   // ==================== 4. DYNAMIC SHOOTING STARS (ESTRELAS CADENTES) ====================
@@ -784,7 +765,7 @@ export function createAuroraSky(skyColorHex = 0x06151c): AuroraSkyRig {
       }
 
       // Soft breathing aurora light casting gentle moonlight on the winter scenery
-      auroraGlowLight.intensity = 0.22 + Math.sin(elapsedSeconds * 0.45) * 0.06;
+      auroraGlowLight.intensity = 0.15 + Math.sin(elapsedSeconds * 0.45) * 0.04;
 
       // Update Shooting Stars with smooth randomized streaks
       for (let i = 0; i < shootingStars.length; i++) {

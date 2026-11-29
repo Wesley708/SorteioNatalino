@@ -2080,11 +2080,47 @@ export const RoletaViewport = forwardRef<RoletaViewportHandle, RoletaViewportPro
         },
       ];
 
-      // Shared twinkling tree materials updated once per frame in O(1)
-      const treeFairyMat = sharedMats.lampGlass.clone();
+      // 5-Channel Vibrant Pisca-Pisca Christmas Fairy Light Materials (Strong, Varied, Twinkling!)
+      const piscaChannels = [
+        { color: 0xff2b4c, emissive: 0xff0033, baseInt: 5.4 }, // Channel 0: Vibrant Ruby Red
+        { color: 0x22ee77, emissive: 0x00cc44, baseInt: 5.0 }, // Channel 1: Vivid Emerald Green
+        { color: 0xffc822, emissive: 0xff9900, baseInt: 5.6 }, // Channel 2: Warm Brilliant Gold
+        { color: 0x30d5ff, emissive: 0x0099ff, baseInt: 5.2 }, // Channel 3: Glacial Ice Blue
+        { color: 0xff38d8, emissive: 0xdd00bb, baseInt: 5.2 }, // Channel 4: Sparkling Neon Magenta
+      ];
+      const treePiscaMats = piscaChannels.map(
+        (c) =>
+          new THREE.MeshStandardMaterial({
+            color: c.color,
+            emissive: c.emissive,
+            emissiveIntensity: c.baseInt,
+            roughness: 0.15,
+            metalness: 0.05,
+          })
+      );
       const treeStarMat = sharedMats.goldStar.clone();
-      const treeBaubleMats = sharedMats.ornamentGlows.map((m) => m.clone());
-      const treeExtraMats: THREE.Material[] = [treeFairyMat, treeStarMat, ...treeBaubleMats];
+      treeStarMat.emissiveIntensity = 4.5;
+      const treeBaubleMats = [
+        new THREE.MeshStandardMaterial({
+          color: 0xff1e3a,
+          emissive: 0xee0028,
+          emissiveIntensity: 4.2,
+          roughness: 0.18,
+        }),
+        new THREE.MeshStandardMaterial({
+          color: 0xffc21a,
+          emissive: 0xff8800,
+          emissiveIntensity: 4.5,
+          roughness: 0.18,
+        }),
+        new THREE.MeshStandardMaterial({
+          color: 0x1ad1ff,
+          emissive: 0x0088ff,
+          emissiveIntensity: 4.2,
+          roughness: 0.18,
+        }),
+      ];
+      const treeExtraMats: THREE.Material[] = [...treePiscaMats, treeStarMat, ...treeBaubleMats];
 
       interface TreeInstanceSpec {
         matrix: THREE.Matrix4;
@@ -2201,7 +2237,19 @@ export const RoletaViewport = forwardRef<RoletaViewportHandle, RoletaViewportPro
         buildInstancedPart(arch.foliageGeo, sharedMats.pineGreen, shadowTrees, !isSoftwareGl, true);
         buildInstancedPart(arch.foliageGeo, sharedMats.pineGreen, nonShadowTrees, false, true);
         buildInstancedPart(arch.snowGeo, sharedMats.snow, all, false, true);
-        buildInstancedPart(arch.fairyLightGeo, treeFairyMat, fairyTrees, false, false);
+        if (arch.fairyLightGeos && arch.fairyLightGeos.length > 0) {
+          for (let c = 0; c < arch.fairyLightGeos.length; c++) {
+            buildInstancedPart(
+              arch.fairyLightGeos[c],
+              treePiscaMats[c % treePiscaMats.length],
+              fairyTrees,
+              false,
+              false
+            );
+          }
+        } else {
+          buildInstancedPart(arch.fairyLightGeo, treePiscaMats[2], fairyTrees, false, false);
+        }
         buildInstancedPart(arch.starGeo, treeStarMat, fullTrees, false, false);
         for (let b = 0; b < arch.baubleGeos.length; b++) {
           buildInstancedPart(
@@ -3055,13 +3103,29 @@ export const RoletaViewport = forwardRef<RoletaViewportHandle, RoletaViewportPro
         auroraSky.update(totalElapsed);
         wheelRig.updateMarquee(totalElapsed, spinPhase === 'spinning');
 
-        // Christmas tree twinkling blink lights & bauble pulse (throttled on low-end hardware)
+        // Christmas tree pisca-pisca sparkling twinkle lights & festive bauble pulse
         if (!isLow || frameCount % 3 === 0) {
-          const treePulse = totalElapsed * 4.2;
-          treeFairyMat.emissiveIntensity = 2.8 + 1.8 * Math.sin(treePulse * 2.8);
-          treeStarMat.emissiveIntensity = 3.2 + 1.4 * Math.sin(totalElapsed * 5.0);
+          const t = totalElapsed;
+          // Channel 0 (Ruby Red): rhythmic vibrant flash
+          treePiscaMats[0].emissiveIntensity =
+            3.2 + 3.6 * Math.pow(Math.max(0.0, Math.sin(t * 5.4 + 0.0)), 2.2);
+          // Channel 1 (Emerald Green): alternating lush festive wave
+          treePiscaMats[1].emissiveIntensity =
+            3.0 + 3.2 * Math.pow(Math.max(0.0, Math.sin(t * 4.8 + 1.4)), 2.0);
+          // Channel 2 (Golden Amber): bright fast star shimmer
+          treePiscaMats[2].emissiveIntensity =
+            3.6 + 4.0 * Math.pow(Math.max(0.0, Math.sin(t * 6.4 + 2.8)), 1.8);
+          // Channel 3 (Ice Blue): crisp winter pulse
+          treePiscaMats[3].emissiveIntensity =
+            3.2 + 3.4 * Math.pow(Math.max(0.0, Math.sin(t * 5.2 + 4.1)), 2.2);
+          // Channel 4 (Neon Magenta): lively energetic twinkle
+          treePiscaMats[4].emissiveIntensity =
+            3.0 + 3.2 * Math.pow(Math.max(0.0, Math.sin(t * 5.8 + 5.3)), 2.0);
+
+          treeStarMat.emissiveIntensity = 4.2 + 2.2 * Math.sin(t * 4.5);
           for (let b = 0; b < treeBaubleMats.length; b++) {
-            treeBaubleMats[b].emissiveIntensity = 2.4 + 1.2 * Math.sin(treePulse * 2.0 + b * 1.4);
+            treeBaubleMats[b].emissiveIntensity =
+              3.0 + 2.2 * Math.sin(t * 3.4 + b * 2.1);
           }
         }
 

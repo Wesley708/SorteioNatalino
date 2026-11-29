@@ -2397,6 +2397,7 @@ export interface PineArchetype {
   foliageGeo: THREE.BufferGeometry;
   snowGeo: THREE.BufferGeometry;
   fairyLightGeo: THREE.BufferGeometry;
+  fairyLightGeos?: THREE.BufferGeometry[];
   baubleGeos: THREE.BufferGeometry[];
   starGeo: THREE.BufferGeometry;
   dispose: () => void;
@@ -2566,6 +2567,9 @@ export function createPineArchetype(seed = 0): PineArchetype {
   const foliageParts: THREE.BufferGeometry[] = [];
   const snowParts: THREE.BufferGeometry[] = [];
   const fairyLightParts: THREE.BufferGeometry[] = [];
+  // 5 Color channels for true multi-colored Christmas Pisca-Pisca!
+  // Channel 0: Ruby Red, Channel 1: Emerald Green, Channel 2: Gold Amber, Channel 3: Ice Blue, Channel 4: Sparkling Magenta
+  const fairyLightGroups: THREE.BufferGeometry[][] = [[], [], [], [], []];
   const baubleGroups: THREE.BufferGeometry[][] = [[], [], []];
 
   // 1. Sturdy tapered trunk with natural root flare grounded at y = 0
@@ -2601,11 +2605,13 @@ export function createPineArchetype(seed = 0): PineArchetype {
     foliageParts.push(foliage);
     snowParts.push(snow);
 
-    // Warm glowing fairy-light micro-bulbs nestled visibly along the outer spruce boughs
+    // Warm, vivid glowing fairy-light bulbs alternating through 5 Christmas pisca-pisca colors
     for (let i = 0; i < lightPts.length; i++) {
       const lp = lightPts[i];
-      const fGeo = new THREE.SphereGeometry(0.048, 5, 4);
+      const fGeo = new THREE.SphereGeometry(0.064, 6, 4);
       fGeo.translate(lp.x, lp.y, lp.z);
+      const ch = (i + tIdx * 2) % 5;
+      fairyLightGroups[ch].push(fGeo.clone());
       fairyLightParts.push(fGeo);
     }
 
@@ -2614,13 +2620,15 @@ export function createPineArchetype(seed = 0): PineArchetype {
       for (let i = 0; i < ridgeTips.length; i++) {
         const a0 = ridgeTips[i];
         if ((i + tIdx) % 2 === 0) {
-          const bGeo = new THREE.SphereGeometry(0.068, 6, 4);
+          const bGeo = new THREE.SphereGeometry(0.076, 6, 5);
           bGeo.translate(a0.x, a0.y - 0.032, a0.z);
           baubleGroups[(i + tIdx) % 3].push(bGeo);
         } else if (tIdx < 4) {
-          // Extra warm tip fairy light on non-bauble bough crests
-          const tipLight = new THREE.SphereGeometry(0.045, 5, 4);
+          // Extra tip fairy light on non-bauble bough crests in alternating colors
+          const tipLight = new THREE.SphereGeometry(0.058, 6, 4);
           tipLight.translate(a0.x, a0.y + 0.008, a0.z);
+          const ch = (i + tIdx * 3 + 1) % 5;
+          fairyLightGroups[ch].push(tipLight.clone());
           fairyLightParts.push(tipLight);
         }
       }
@@ -2633,6 +2641,7 @@ export function createPineArchetype(seed = 0): PineArchetype {
   const foliageGeo = toMergedNonIndexed(foliageParts);
   const snowGeo = toMergedNonIndexed(snowParts);
   const fairyLightGeo = toMergedNonIndexed(fairyLightParts);
+  const fairyLightGeos = fairyLightGroups.map((arr) => toMergedNonIndexed(arr));
   const baubleGeos = baubleGroups.map((arr) => toMergedNonIndexed(arr));
 
   return {
@@ -2640,6 +2649,7 @@ export function createPineArchetype(seed = 0): PineArchetype {
     foliageGeo,
     snowGeo,
     fairyLightGeo,
+    fairyLightGeos,
     baubleGeos,
     starGeo,
     dispose: () => {
@@ -2647,6 +2657,7 @@ export function createPineArchetype(seed = 0): PineArchetype {
       foliageGeo.dispose();
       snowGeo.dispose();
       fairyLightGeo.dispose();
+      fairyLightGeos.forEach((g) => g.dispose());
       baubleGeos.forEach((g) => g.dispose());
       starGeo.dispose();
     },
@@ -2682,9 +2693,30 @@ export function createPineTreeFromArchetype(
   const baubleMeshes: THREE.Mesh[] = [];
 
   if (mode !== 'none') {
-    const fairyMat = mats.lampGlass.clone();
-    fairyLightsMesh = new THREE.Mesh(archetype.fairyLightGeo, fairyMat);
-    group.add(fairyLightsMesh);
+    if (archetype.fairyLightGeos && archetype.fairyLightGeos.length > 0) {
+      const piscaColors = [
+        { color: 0xff2b4c, emissive: 0xff0033 }, // Red
+        { color: 0x22ee77, emissive: 0x00cc44 }, // Green
+        { color: 0xffc822, emissive: 0xff9900 }, // Gold
+        { color: 0x30d5ff, emissive: 0x0099ff }, // Blue
+        { color: 0xff38d8, emissive: 0xdd00bb }, // Magenta
+      ];
+      archetype.fairyLightGeos.forEach((geo, cIdx) => {
+        const conf = piscaColors[cIdx % piscaColors.length];
+        const fMat = new THREE.MeshStandardMaterial({
+          color: conf.color,
+          emissive: conf.emissive,
+          emissiveIntensity: 4.8,
+          roughness: 0.15,
+        });
+        const mesh = new THREE.Mesh(geo, fMat);
+        group.add(mesh);
+      });
+    } else {
+      const fairyMat = mats.lampGlass.clone();
+      fairyLightsMesh = new THREE.Mesh(archetype.fairyLightGeo, fairyMat);
+      group.add(fairyLightsMesh);
+    }
   }
 
   if (mode === 'full') {
